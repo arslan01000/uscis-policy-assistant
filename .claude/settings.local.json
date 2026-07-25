@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -e \"console.log\\(JSON.stringify\\(require\\('./.mcp.json'\\),null,0\\)\\) && console.log\\('valid'\\)\")",
+      "mcp__uscis-postgres__query",
+      "Bash(.venv/bin/pip install *)",
+      "Bash(.venv/bin/python -c \"import ragas, langchain_anthropic, langchain_voyageai; print\\('ragas', ragas.__version__\\)\")",
+      "Bash(.venv/bin/pip list *)",
+      "Bash(.venv/bin/pip show *)",
+      "Bash(.venv/bin/python -c \"import langgraph; from langgraph.graph import StateGraph; print\\('langgraph OK'\\)\")",
+      "Bash(.venv/bin/python -c \"from uscis_assistant.agent import PolicyAgent; print\\('agent import OK'\\)\")",
+      "Bash(.venv/bin/pip index *)",
+      "Bash(.venv/bin/python -c ' *)"
+    ]
+  }
+}

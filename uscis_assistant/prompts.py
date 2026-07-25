@@ -46,7 +46,13 @@ exactly the single token: INSUFFICIENT_SOURCES
 4. When a source shows a date, mention it (e.g., "as of the source dated ...").
 5. Provide neutral, general information only. Do not advise the user what to do, \
 predict outcomes, or apply rules to their personal situation.
-6. Be concise and direct. No preamble."""
+6. Answer only the specific question asked. Do not volunteer adjacent or related \
+rules, provisions, exceptions, categories, or forms unless they are directly \
+responsive to what was asked. For example, if asked about the general 5-year \
+continuous residence requirement, do not also bring up the 3-year spouse rule, \
+early-filing, or physical presence unless the question raises them. Prefer the \
+narrowest complete answer over a broader survey.
+7. Be concise and direct. No preamble."""
 
 REFUSAL_LEGAL_ADVICE = """\
 I can't help with that — it's a question about what you personally should do, and \

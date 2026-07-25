@@ -83,6 +83,22 @@ is idempotent — already-stored chunks are skipped before embedding. Pages that
 fail to fetch are skipped and listed in the final summary. The full run takes
 ~30–60 minutes on the Voyage free tier (3 requests/minute).
 
+## Querying the DB from Claude Code (Postgres MCP)
+
+[.mcp.json](.mcp.json) configures a read-only Postgres MCP server
+(`@modelcontextprotocol/server-postgres`) so Claude Code can query `uscis_rag`
+directly. It resolves the connection string from `DATABASE_URL`, falling back to
+the local default. To use the exact value from `.env`, export it before
+launching Claude Code:
+
+```bash
+set -a; source .env; set +a
+```
+
+MCP servers load when the Claude Code session (re)connects — after that, a
+`query` tool backed by this server is available. Verified working:
+`SELECT count(*) FROM chunks` → 705.
+
 ## Agent core (`uscis_assistant/`)
 
 LangGraph flow: `triage → (search ↔ assess loop) → synthesize`.
@@ -105,5 +121,37 @@ print(result.text)      # answer + sources + disclaimer, or refusal with attorne
 print(result.outcome)   # "answer" | "refuse_legal_advice" | "refuse_low_confidence" | "refuse_out_of_scope"
 ```
 
-Deferred (per spec §3): corpus ingestion, RAGAS evals, CI gate, FastAPI service,
-frontend, deploy.
+## Eval harness (RAGAS)
+
+A fixed test set of 25 Q&A pairs ([eval_dataset.py](uscis_assistant/eval_dataset.py)) —
+18 answerable questions with ground-truth answers written from the real source
+text, plus 7 questions the guardrails must refuse (4 legal-advice, 3
+out-of-corpus). Two tracks:
+
+- **Answerable → RAGAS**: faithfulness, answer relevancy, context precision,
+  context recall, judged by Claude with Voyage embeddings.
+- **Refusals → guardrail accuracy**: legal-advice questions must be refused at
+  triage, out-of-corpus questions refused for low confidence (deterministic
+  check, since RAGAS answer metrics don't apply to a refusal).
+
+RAGAS 0.2 pins an old langchain stack that conflicts with the app's langgraph,
+so scoring runs in an isolated venv while the agent phase runs in the app venv;
+the phases hand off via a JSON file. One-time setup of the eval venv:
+
+```bash
+python3 -m venv .venv-eval
+.venv-eval/bin/pip install -r requirements-eval.txt
+```
+
+Run it:
+
+```bash
+python -m uscis_assistant.eval                 # full set (slow: Voyage free tier is 3 req/min)
+python -m uscis_assistant.eval --limit 2       # quick smoke over a small subset
+python -m uscis_assistant.eval --skip-ragas    # agent + guardrail track only, no scoring
+```
+
+Every printed number comes from the actual run. Outputs land in `eval_out/`
+(`samples.json`, `scores.json`).
+
+Deferred (per spec §3): CI gate, FastAPI service, frontend, deploy.

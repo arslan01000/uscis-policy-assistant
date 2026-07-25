@@ -10,7 +10,7 @@ Flow:
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, TypedDict
 
 import anthropic
@@ -66,7 +66,9 @@ class AgentState(TypedDict, total=False):
 class AgentResult:
     outcome: Outcome
     text: str  # full user-facing message (answer + sources + disclaimer, or refusal)
-    sources: list[retrieval.Chunk]
+    sources: list[retrieval.Chunk]  # chunks actually cited in the answer
+    answer_body: str = ""  # the model's answer prose, without sources/disclaimer wrapper
+    retrieved: list[retrieval.Chunk] = field(default_factory=list)  # everything retrieval returned
 
     @property
     def refused(self) -> bool:
@@ -204,8 +206,10 @@ class PolicyAgent:
             {"question": question}, config={"recursion_limit": 25}
         )
         outcome: Outcome = state["outcome"]
+        retrieved = state.get("chunks", [])
         if outcome != "answer":
-            return AgentResult(outcome=outcome, text=_REFUSAL_TEXT[outcome], sources=[])
+            return AgentResult(outcome=outcome, text=_REFUSAL_TEXT[outcome],
+                               sources=[], retrieved=retrieved)
 
         chunks = state["chunks"]
         cited_nums = sorted({int(n) for n in re.findall(r"\[(\d+)\]", state["answer_body"])})
@@ -215,4 +219,5 @@ class PolicyAgent:
             for n, c in zip(cited_nums, cited)
         )
         text = f"{state['answer_body']}\n\nSources:\n{source_lines}\n\n{prompts.DISCLAIMER}"
-        return AgentResult(outcome="answer", text=text, sources=cited)
+        return AgentResult(outcome="answer", text=text, sources=cited,
+                           answer_body=state["answer_body"], retrieved=retrieved)

@@ -2,7 +2,10 @@
 __pycache__/
 *.pyc
 .venv/
+.venv-eval/
 venv/
+eval_out/
+eval*.log
 .pytest_cache/
 .ruff_cache/
 data/raw/

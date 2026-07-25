@@ -1,0 +1,10 @@
+# RAGAS scoring runs in an ISOLATED venv (.venv-eval) because ragas 0.2 pins an
+# old langchain stack that conflicts with the app's langgraph 1.x. Set up with:
+#   python3 -m venv .venv-eval
+#   .venv-eval/bin/pip install -r requirements-eval.txt
+ragas==0.2.15
+langchain-core>=0.3,<0.4
+langchain-community>=0.3,<0.4
+langchain-anthropic>=0.3,<0.4
+voyageai>=0.3
+python-dotenv>=1.0
