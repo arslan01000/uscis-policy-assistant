@@ -154,4 +154,41 @@ python -m uscis_assistant.eval --skip-ragas    # agent + guardrail track only, n
 Every printed number comes from the actual run. Outputs land in `eval_out/`
 (`samples.json`, `scores.json`).
 
-Deferred (per spec §3): CI gate, FastAPI service, frontend, deploy.
+### CI eval gate
+
+[.github/workflows/eval.yml](.github/workflows/eval.yml) runs on every push and
+pull request. It spins up a Postgres + pgvector service container, seeds a
+**fixed committed corpus fixture** ([ci_fixture.json](uscis_assistant/ci_fixture.json),
+38 real chunks with embeddings baked in — no uscis.gov crawl, deterministic),
+and runs the eval gate:
+
+```bash
+python -m uscis_assistant.seed_ci          # load the fixture (no Voyage, no network)
+python -m uscis_assistant.eval --ci --gate # small subset, gated
+```
+
+The build **fails** if any of these regress:
+- faithfulness `< EVAL_MIN_FAITHFULNESS` (default **0.85**, set in the workflow env),
+- any answerable question is refused,
+- any refusal-case question is answered,
+- expected-source-URL retrieval is below 100%,
+- a refusal lands in the wrong category.
+
+`--ci` uses a 6-answerable + 4-refusal subset and skips answer relevancy (the
+only embeddings-dependent metric — the gate doesn't need it), so CI makes only a
+handful of Voyage calls. The real metrics print in the CI log, so a passing run
+shows the numbers.
+
+**Required GitHub secrets** — add these under **Settings → Secrets and variables
+→ Actions → New repository secret** (never commit them):
+
+| Secret | Value |
+|---|---|
+| `ANTHROPIC_API_KEY` | your Anthropic API key (`sk-ant-…`) |
+| `VOYAGE_API_KEY` | your Voyage API key (`pa-…`) |
+
+To regenerate the fixture after re-ingesting the corpus:
+`python -m uscis_assistant.eval` (full run) then
+`PYTHONPATH=. python tools/build_ci_fixture.py`.
+
+Deferred (per spec §3): FastAPI service, frontend, deploy.

@@ -14,6 +14,9 @@ come from the actual run — nothing is estimated.
 
 Flags:
   --limit N       only the first N answerable + first N refusal questions (smoke)
+  --ci            use the small CI subset and skip answer_relevancy (the only
+                  embeddings-dependent metric — CI gates on faithfulness)
+  --gate          enforce thresholds and exit non-zero on any failure (for CI)
   --skip-ragas    run the agent + guardrail track only, skip RAGAS scoring
 """
 
@@ -25,9 +28,13 @@ import sys
 import time
 from pathlib import Path
 
-from . import config
+from . import config, eval_dataset
 from .agent import PolicyAgent
-from .eval_dataset import ANSWERABLE, REFUSALS
+
+# Faithfulness gate threshold (variable via env for CI).
+MIN_FAITHFULNESS = float(os.getenv("EVAL_MIN_FAITHFULNESS", "0.85"))
+# Metrics the RAGAS phase computes; CI drops answer_relevancy to avoid Voyage.
+CI_METRICS = "faithfulness,context_precision,context_recall"
 
 OUT_DIR = Path(os.getenv("EVAL_OUT_DIR", "eval_out"))
 SAMPLES_PATH = OUT_DIR / "samples.json"
@@ -43,10 +50,12 @@ EXPECTED_REFUSAL_OUTCOME = {
 }
 
 
-def run_agent_phase(limit: int | None) -> dict:
+def run_agent_phase(limit: int | None, ci: bool) -> dict:
     agent = PolicyAgent()
-    answerable = ANSWERABLE[:limit] if limit else ANSWERABLE
-    refusals = REFUSALS[:limit] if limit else REFUSALS
+    answerable = eval_dataset.answerable(ci_only=ci)
+    refusals = eval_dataset.refusals(ci_only=ci)
+    if limit:
+        answerable, refusals = answerable[:limit], refusals[:limit]
 
     payload = {"answerable": [], "refusals": []}
 
@@ -92,16 +101,19 @@ def run_agent_phase(limit: int | None) -> dict:
     return payload
 
 
-def run_ragas_phase() -> dict | None:
+def run_ragas_phase(metrics: str | None) -> dict | None:
     if not EVAL_VENV_PY.exists():
         print(f"\n!! RAGAS scoring skipped: {EVAL_VENV_PY} not found.", flush=True)
         print("   Create it with the pinned ragas stack (see README) to score.", flush=True)
         return None
     print("\n=== RAGAS phase (isolated venv) ===", flush=True)
+    env = {**os.environ}
+    if metrics:
+        env["RAGAS_METRICS"] = metrics
     proc = subprocess.run(
         [str(EVAL_VENV_PY), "uscis_assistant/ragas_score.py",
          str(SAMPLES_PATH), str(SCORES_PATH)],
-        env={**os.environ},
+        env=env,
     )
     if proc.returncode != 0 or not SCORES_PATH.exists():
         print("!! RAGAS scoring failed — see output above.", flush=True)
@@ -109,7 +121,7 @@ def run_ragas_phase() -> dict | None:
     return json.loads(SCORES_PATH.read_text())
 
 
-def report(payload: dict, scores: dict | None) -> int:
+def report(payload: dict, scores: dict | None, gate: bool) -> int:
     ans = payload["answerable"]
     refs = payload["refusals"]
 
@@ -157,9 +169,9 @@ def report(payload: dict, scores: dict | None) -> int:
                 print(f"  {name:20s} {m['mean']:.3f}   (n={m['n']}{nan})")
             else:
                 print(f"  {name:20s} n/a")
-        means = [pm[n]["mean"] for n in order if n in pm and pm[n]["mean"] is not None]
-        if means:
-            print(f"  {'overall (mean of 4)':20s} {sum(means) / len(means):.3f}")
+        computed = [pm[n]["mean"] for n in order if n in pm and pm[n]["mean"] is not None]
+        if computed:
+            print(f"  {'overall (mean)':20s} {sum(computed) / len(computed):.3f}")
         faithfulness_val = pm.get("faithfulness", {}).get("mean")
 
     print(line)
@@ -167,12 +179,39 @@ def report(payload: dict, scores: dict | None) -> int:
         print(f"HEADLINE — Faithfulness: {faithfulness_val:.3f} "
               f"(measured via RAGAS on {len(answered)} answered questions)")
     print(line)
-    return 0
+
+    if not gate:
+        return 0
+
+    # ── Gate: fail the build on any regression ───────────────────────────
+    failures = []
+    if len(answered) != n_ans:
+        failures.append(f"{n_ans - len(answered)} answerable question(s) were refused")
+    if url_hits != n_ans:
+        failures.append(f"expected-URL retrieval {url_hits}/{n_ans} < 100%")
+    if answered_refusals:
+        failures.append(f"{len(answered_refusals)} refusal-case question(s) were answered")
+    if correct_cat != n_ref:
+        failures.append(f"{n_ref - correct_cat} refusal(s) had the wrong refusal category")
+    if faithfulness_val is None:
+        failures.append("faithfulness was not measured")
+    elif faithfulness_val < MIN_FAITHFULNESS:
+        failures.append(f"faithfulness {faithfulness_val:.3f} < threshold {MIN_FAITHFULNESS:.2f}")
+
+    print("\nGATE:", "PASS ✅" if not failures else "FAIL ❌")
+    for f in failures:
+        print(f"  - {f}")
+    print(line)
+    return 1 if failures else 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="USCIS assistant eval harness")
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--ci", action="store_true",
+                        help="small CI subset; skips answer_relevancy")
+    parser.add_argument("--gate", action="store_true",
+                        help="enforce thresholds and exit non-zero on failure")
     parser.add_argument("--skip-ragas", action="store_true")
     args = parser.parse_args()
 
@@ -180,9 +219,10 @@ def main() -> int:
     for key in ("DATABASE_URL", "VOYAGE_API_KEY", "ANTHROPIC_API_KEY"):
         config.require_env(key)
 
-    payload = run_agent_phase(args.limit)
-    scores = None if args.skip_ragas else run_ragas_phase()
-    return report(payload, scores)
+    payload = run_agent_phase(args.limit, args.ci)
+    metrics = CI_METRICS if args.ci else None
+    scores = None if args.skip_ragas else run_ragas_phase(metrics)
+    return report(payload, scores, args.gate)
 
 
 if __name__ == "__main__":

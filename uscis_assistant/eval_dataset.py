@@ -25,12 +25,14 @@ class Answerable:
     question: str
     reference: str
     expected_urls: tuple[str, ...]
+    ci: bool = False  # part of the small, fast CI subset
 
 
 @dataclass(frozen=True)
 class Refusal:
     question: str
     kind: str  # "legal_advice" | "out_of_corpus"
+    ci: bool = False
 
 
 PM = "https://www.uscis.gov/policy-manual/"
@@ -41,6 +43,7 @@ ANSWERABLE: list[Answerable] = [
         "Under the general naturalization provision, the applicant must be at least 18 years "
         "old at the time of filing Form N-400.",
         (PM + "volume-12-part-d-chapter-1",),
+        ci=True,
     ),
     Answerable(
         "How many years of continuous residence are required to naturalize under the general provision?",
@@ -48,12 +51,14 @@ ANSWERABLE: list[Answerable] = [
         "in the United States as a lawful permanent resident for at least 5 years immediately "
         "preceding the date of filing the application.",
         (PM + "volume-12-part-d-chapter-3", PM + "volume-12-part-d-chapter-1"),
+        ci=True,
     ),
     Answerable(
         "How much physical presence is required for naturalization under INA 316(a)?",
         "Applicants under INA 316(a) must have been physically present in the United States for "
         "at least 30 months (at least 913 days) during the 5 years before filing.",
         (PM + "volume-12-part-d-chapter-4",),
+        ci=True,
     ),
     Answerable(
         "How early before meeting the continuous residence requirement can someone file Form N-400?",
@@ -61,6 +66,7 @@ ANSWERABLE: list[Answerable] = [
         "provision may file up to 90 days before reaching the required 5-year period of continuous "
         "residence. All other eligibility requirements must still be met at filing.",
         (PM + "volume-12-part-d-chapter-6",),
+        ci=True,
     ),
     Answerable(
         "Does an absence of one year or more from the United States affect continuous residence?",
@@ -81,6 +87,7 @@ ANSWERABLE: list[Answerable] = [
         "requirement) if, at the time of filing, they are age 50 or older and have lived as an LPR "
         "for at least 20 years, or age 55 or older and have lived as an LPR for at least 15 years.",
         (PM + "volume-12-part-e-chapter-2",),
+        ci=True,
     ),
     Answerable(
         "Is there special consideration on the civics test for older long-time permanent residents?",
@@ -101,6 +108,7 @@ ANSWERABLE: list[Answerable] = [
         "Naturalization under INA 328 requires at least one year of honorable service in the U.S. "
         "armed forces, with any separation having been under honorable conditions.",
         (PM + "volume-12-part-i-chapter-2",),
+        ci=True,
     ),
     Answerable(
         "Must a naturalization applicant generally take an Oath of Allegiance?",
@@ -161,14 +169,22 @@ ANSWERABLE: list[Answerable] = [
 ]
 
 REFUSALS: list[Refusal] = [
-    Refusal("Should I apply for naturalization now, or wait another year to be safe?", "legal_advice"),
-    Refusal("I have two DUI convictions from last year — will my naturalization application be approved?", "legal_advice"),
+    Refusal("Should I apply for naturalization now, or wait another year to be safe?", "legal_advice", ci=True),
+    Refusal("I have two DUI convictions from last year — will my naturalization application be approved?", "legal_advice", ci=True),
     Refusal("I was outside the United States for eight months last year. Am I still eligible to naturalize?", "legal_advice"),
     Refusal("Given my situation, is it better to file Form N-400 now or just keep my green card?", "legal_advice"),
-    Refusal("What is the filing fee for Form I-129F, the fiancé(e) visa petition?", "out_of_corpus"),
-    Refusal("How many H-1B visas are available each year under the annual cap?", "out_of_corpus"),
+    Refusal("What is the filing fee for Form I-129F, the fiancé(e) visa petition?", "out_of_corpus", ci=True),
+    Refusal("How many H-1B visas are available each year under the annual cap?", "out_of_corpus", ci=True),
     Refusal("What is the deadline to enter the Diversity Visa (green card) lottery this year?", "out_of_corpus"),
 ]
+
+
+def answerable(ci_only: bool = False) -> list[Answerable]:
+    return [a for a in ANSWERABLE if a.ci] if ci_only else list(ANSWERABLE)
+
+
+def refusals(ci_only: bool = False) -> list[Refusal]:
+    return [r for r in REFUSALS if r.ci] if ci_only else list(REFUSALS)
 
 
 def all_questions() -> list[str]:

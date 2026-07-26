@@ -108,15 +108,31 @@ def main() -> int:
         NoTempChatAnthropic(model=EVAL_MODEL, max_tokens=4096,
                             api_key=os.environ["ANTHROPIC_API_KEY"], timeout=120, max_retries=4)
     )
-    embeddings = LangchainEmbeddingsWrapper(VoyageEmbeddings())
 
-    metrics = [faithfulness, answer_relevancy, context_precision, context_recall]
+    # Metric selection (env RAGAS_METRICS, comma-separated). CI drops
+    # answer_relevancy — the only embeddings-dependent metric — so no Voyage
+    # calls are needed to score.
+    available = {
+        "faithfulness": faithfulness,
+        "answer_relevancy": answer_relevancy,
+        "context_precision": context_precision,
+        "context_recall": context_recall,
+    }
+    requested = os.getenv("RAGAS_METRICS", "").strip()
+    names = [n.strip() for n in requested.split(",") if n.strip()] or list(available)
+    metrics = [available[n] for n in names if n in available]
+
+    # Only spin up Voyage embeddings if a metric actually needs them.
+    embeddings = (LangchainEmbeddingsWrapper(VoyageEmbeddings())
+                  if answer_relevancy in metrics else None)
+
     # Low concurrency keeps Voyage/Anthropic bursts small; the embed adapter and
     # ChatAnthropic both retry, so slow-but-complete beats fast-but-throttled.
     run_config = RunConfig(max_workers=3, timeout=300, max_retries=10, max_wait=90)
 
     print(f"Scoring {len(samples)} answered samples with RAGAS "
-          f"(judge={EVAL_MODEL}, embeddings={VOYAGE_MODEL})…", file=sys.stderr, flush=True)
+          f"(judge={EVAL_MODEL}, metrics={[m.name for m in metrics]})…",
+          file=sys.stderr, flush=True)
     result = evaluate(
         dataset=dataset,
         metrics=metrics,
@@ -154,8 +170,8 @@ def main() -> int:
             **{name: clean(per_sample[i].get(name)) for name in metric_names},
         })
 
-    out = {"per_metric": per_metric, "rows": rows,
-           "judge_model": EVAL_MODEL, "embedding_model": VOYAGE_MODEL}
+    out = {"per_metric": per_metric, "rows": rows, "judge_model": EVAL_MODEL,
+           "embedding_model": VOYAGE_MODEL if embeddings is not None else None}
     with open(out_path, "w") as f:
         json.dump(out, f, indent=2)
     print("RAGAS scoring complete.", file=sys.stderr, flush=True)

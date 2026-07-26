@@ -1,0 +1,69 @@
+name: eval-gate
+
+# Runs the RAGAS eval gate on every push and pull request. Fails the build if
+# faithfulness drops below the threshold or any guardrail regresses. Uses a
+# fixed, committed corpus fixture — no crawling of uscis.gov — so it is fast and
+# deterministic.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  eval-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/uscis_rag
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+      EVAL_MIN_FAITHFULNESS: "0.85"
+      # CI subset embeds only a few queries; keep pacing gentle for Voyage free tier.
+      EVAL_PAUSE_S: "15"
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: uscis_rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d uscis_rag"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Verify required secrets are present
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ] || [ -z "$VOYAGE_API_KEY" ]; then
+            echo "::error::ANTHROPIC_API_KEY and VOYAGE_API_KEY must be set as repository secrets."
+            exit 1
+          fi
+
+      - name: Install app dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install isolated RAGAS eval venv
+        run: |
+          python -m venv .venv-eval
+          .venv-eval/bin/pip install --upgrade pip
+          .venv-eval/bin/pip install -r requirements-eval.txt
+
+      - name: Seed fixed CI corpus (no crawl, embeddings baked in)
+        run: python -m uscis_assistant.seed_ci
+
+      - name: Run eval gate
+        run: python -m uscis_assistant.eval --ci --gate
