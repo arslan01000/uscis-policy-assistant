@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USCIS Policy Assistant</title>
+<meta name="description" content="Cited answers from the official USCIS Policy Manual. Refuses when unsure. Not legal advice.">
+<style>
+  :root {
+    --bg: #fafaf8; --surface: #ffffff; --ink: #16181d; --muted: #6b6f78;
+    --line: #e6e5e1; --accent: #1f3a5f; --accent-soft: #eef2f7; --warn: #8a5a00; --warn-soft: #fbf5e8;
+    --radius: 10px;
+    font-family: ui-sans-serif, -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111317; --surface: #181b20; --ink: #e9eaec; --muted: #9096a0;
+      --line: #2a2e35; --accent: #8fb3e0; --accent-soft: #1c2532; --warn: #e3b35c; --warn-soft: #2a2416; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 20px 140px; }
+  header h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); font-size: 15px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  .examples { margin: 32px 0 0; display: grid; gap: 8px; }
+  .examples button { text-align: left; background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+    border-radius: var(--radius); padding: 12px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .examples button:hover { border-color: var(--accent); }
+  #thread { margin-top: 32px; display: grid; gap: 28px; }
+  .q { font-weight: 600; font-size: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-top: 10px; }
+  .card.refusal { background: var(--warn-soft); border-color: transparent; }
+  .refusal-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--warn); font-weight: 600; margin-bottom: 6px; }
+  .answer p { margin: 0 0 10px; } .answer ul { margin: 0 0 10px; padding-left: 20px; }
+  .answer a.cite { font-size: 11px; vertical-align: super; color: var(--accent); text-decoration: none; font-weight: 600; padding: 0 1px; }
+  .sources { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
+  .sources-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  details.src { font-size: 14px; }
+  details.src summary { cursor: pointer; list-style: none; }
+  details.src summary::-webkit-details-marker { display: none; }
+  details.src summary .n { color: var(--accent); font-weight: 600; margin-right: 6px; }
+  details.src .meta { color: var(--muted); font-size: 12px; margin: 6px 0; word-break: break-all; }
+  details.src .meta a { color: var(--accent); }
+  details.src blockquote { margin: 0; padding: 10px 12px; background: var(--accent-soft); border-radius: 8px; font-size: 13px; white-space: pre-wrap; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+  .disclaimer { color: var(--muted); font-size: 12px; flex: 1; min-width: 220px; }
+  .btn { font: inherit; font-size: 13px; border: 1px solid var(--line); background: transparent; color: var(--ink);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .pending { color: var(--muted); font-size: 14px; margin-top: 10px; }
+  .pending::after { content: ""; animation: dots 1.4s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  .error { color: #b3261e; font-size: 14px; margin-top: 10px; }
+  form { position: fixed; left: 0; right: 0; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%); padding: 28px 20px 22px; }
+  .bar { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 12px; padding: 6px; box-shadow: 0 4px 24px rgba(0,0,0,.05); }
+  .bar input { flex: 1; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 15px; padding: 10px; outline: none; }
+  .bar button { border: 0; background: var(--accent); color: var(--surface); font: inherit; font-size: 14px; font-weight: 600;
+    border-radius: 8px; padding: 0 18px; cursor: pointer; }
+  .bar button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>USCIS Policy Assistant</h1>
+    <p>Answers from the official USCIS Policy Manual (Vol. 12, Citizenship &amp; Naturalization) and N-400, I-130, I-485 instructions. Every claim is cited. When the sources don't cover it, it says so.</p>
+    <div class="badges">
+      <span class="badge">Cite-or-refuse</span>
+      <span class="badge">Agentic retrieval</span>
+      <span class="badge">RAGAS-evaluated</span>
+      <span class="badge">Not legal advice</span>
+    </div>
+  </header>
+
+  <div class="examples" id="examples">
+    <button type="button">What are the continuous residence requirements for naturalization?</button>
+    <button type="button">Can the spouse of a U.S. citizen naturalize after 3 years?</button>
+    <button type="button">What does the English test for naturalization involve?</button>
+  </div>
+
+  <div id="thread" aria-live="polite"></div>
+</main>
+
+<form id="ask">
+  <div class="bar">
+    <input id="q" maxlength="500" autocomplete="off" placeholder="Ask about naturalization policy…" aria-label="Your question">
+    <button id="send" type="submit">Ask</button>
+  </div>
+</form>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const thread = $("#thread"), input = $("#q"), send = $("#send");
+const LABELS = {
+  refuse_legal_advice: "Needs an attorney",
+  refuse_low_confidence: "Not in the sources",
+  refuse_out_of_scope: "Out of scope",
+};
+
+const esc = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const linkify = s => s.replace(/(https?:\/\/[^\s<]+[^\s<.,)])/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+
+// Minimal, safe markdown: escape first, then bold, bullets, paragraphs, [n] citations.
+function render(text, id) {
+  const blocks = esc(text).split(/\n{2,}/);
+  return blocks.map(b => {
+    b = b.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+         .replace(/\[(\d+)\]/g, `<a class="cite" href="#${id}-s$1">[$1]</a>`);
+    const lines = b.split("\n");
+    if (lines.every(l => /^\s*[-*•] /.test(l)))
+      return "<ul>" + lines.map(l => "<li>" + l.replace(/^\s*[-*•] /, "") + "</li>").join("") + "</ul>";
+    return "<p>" + linkify(lines.join("<br>")) + "</p>";
+  }).join("");
+}
+
+function sourceHTML(s, id) {
+  const title = esc(s.document_title + (s.section ? ", " + s.section : ""));
+  const date = s.source_date ? " · dated " + esc(s.source_date) : "";
+  return `<details class="src" id="${id}-s${s.n}">
+    <summary><span class="n">[${s.n}]</span>${title}</summary>
+    <div class="meta"><a href="${esc(s.source_url)}" target="_blank" rel="noopener">${esc(s.source_url)}</a>${date}</div>
+    <blockquote>${esc(s.content)}</blockquote>
+  </details>`;
+}
+
+async function ask(question) {
+  question = question.trim();
+  if (question.length < 3) return;
+  $("#examples").remove?.();
+  const item = document.createElement("section");
+  item.innerHTML = `<div class="q">${esc(question)}</div><div class="pending">Searching USCIS policy</div>`;
+  thread.appendChild(item);
+  item.scrollIntoView({ behavior: "smooth", block: "start" });
+  send.disabled = true; input.value = "";
+
+  try {
+    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong.");
+    const refused = data.outcome !== "answer";
+    const id = "a" + data.id.slice(0, 8);
+    item.querySelector(".pending").outerHTML = `
+      <div class="card ${refused ? "refusal" : ""}">
+        ${refused ? `<div class="refusal-label">${LABELS[data.outcome] || "Refused"}</div>` : ""}
+        <div class="answer">${render(data.answer, id)}</div>
+        ${data.sources.length ? `<div class="sources"><div class="sources-title">Sources</div>${data.sources.map(s => sourceHTML(s, id)).join("")}</div>` : ""}
+        ${refused ? "" : `<div class="foot"><div class="disclaimer">${esc(data.disclaimer.replace(/^⚠️\s*/, ""))}</div>
+          ${data.exportable ? `<a class="btn" href="/api/export/${data.id}">Export for attorney (PDF)</a>` : ""}</div>`}
+      </div>`;
+    item.querySelectorAll("a.cite").forEach(a => a.addEventListener("click", () => {
+      const d = document.getElementById(a.getAttribute("href").slice(1)); if (d) d.open = true;
+    }));
+  } catch (e) {
+    item.querySelector(".pending").outerHTML = `<div class="error">${esc(e.message)}</div>`;
+  } finally {
+    send.disabled = false; input.focus();
+  }
+}
+
+$("#ask").addEventListener("submit", e => { e.preventDefault(); ask(input.value); });
+document.querySelectorAll("#examples button").forEach(b => b.addEventListener("click", () => ask(b.textContent)));
+</script>
+</body>
+</html>

@@ -8,8 +8,22 @@ name: eval-gate
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
+  unit-tests:
+    # Fast, free, no secrets: API + PDF export with a stubbed agent.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q tests
+
   eval-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -38,11 +52,12 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+          cache: pip
 
       - name: Verify required secrets are present
         run: |
@@ -66,4 +81,19 @@ jobs:
         run: python -m uscis_assistant.seed_ci
 
       - name: Run eval gate
-        run: python -m uscis_assistant.eval --ci --gate
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! python -m uscis_assistant.eval --ci --gate 2>&1 | tee eval-ci.log; then
+            # Surface the tail as an annotation so failures are readable via the API.
+            tail -n 15 eval-ci.log | tr '\n' ' ' | cut -c1-3500 | sed 's/^/::error title=eval-gate::/'
+            exit 1
+          fi
+
+      - name: Upload eval output (for debugging failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-out
+          path: eval_out/
+          if-no-files-found: ignore
