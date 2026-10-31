@@ -81,7 +81,14 @@ jobs:
         run: python -m uscis_assistant.seed_ci
 
       - name: Run eval gate
-        run: python -m uscis_assistant.eval --ci --gate
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! python -m uscis_assistant.eval --ci --gate 2>&1 | tee eval-ci.log; then
+            # Surface the tail as an annotation so failures are readable via the API.
+            tail -n 15 eval-ci.log | tr '\n' ' ' | cut -c1-3500 | sed 's/^/::error title=eval-gate::/'
+            exit 1
+          fi
 
       - name: Upload eval output (for debugging failures)
         if: always()
