@@ -12,7 +12,7 @@ confident, it refuses and defers to a licensed attorney. **Not legal advice.**
   download from <https://www.docker.com/products/docker-desktop/>, install, and
   launch it once so the `docker` CLI works. Alternative if you prefer homebrew +
   a lighter runtime: `brew install colima docker docker-compose && colima start`.
-- **Python 3.11+** (for the app code, coming in the next step).
+- **Python 3.11+**.
 
 ### 1. Start Postgres + pgvector
 
@@ -191,4 +191,49 @@ To regenerate the fixture after re-ingesting the corpus:
 `python -m uscis_assistant.eval` (full run) then
 `PYTHONPATH=. python tools/build_ci_fixture.py`.
 
-Deferred (per spec §3): FastAPI service, frontend, deploy.
+## Web app (FastAPI + minimal UI)
+
+```bash
+pip install -r requirements.txt
+uvicorn uscis_assistant.api:app --reload      # http://localhost:8000
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | Chat UI ([web/index.html](web/index.html)) — answers, expandable verbatim sources, refusal states |
+| `POST /api/ask` | `{"question": "..."}` → outcome, answer, cited sources (each with URL, date, verbatim text) |
+| `GET /api/export/{id}` | **Attorney-export PDF**: question, answer, verbatim cited passages + URLs, disclaimer |
+| `GET /health` | Liveness (no keys/DB needed) |
+| `GET /api/docs` | OpenAPI docs |
+
+Exports are built only from server-cached answers, so a PDF can't be forged by
+the client. Cost guards for a public demo on a paid key: per-IP limit
+(`RATE_LIMIT_PER_MIN`, default 5), global daily cap (`DAILY_QUESTION_CAP`,
+default 200), 500-char question limit, one agent call at a time.
+
+Tests (stubbed agent — no keys, DB, or network):
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q tests
+```
+
+## Deploy (Render + Neon, $0)
+
+1. **Database** — create a free Postgres on [Neon](https://neon.tech) (or
+   Supabase), then copy your local 705-chunk corpus into it:
+   ```bash
+   psql "$NEON_URL" -c "CREATE EXTENSION IF NOT EXISTS vector;"
+   python -c "import psycopg,os;from uscis_assistant import retrieval;retrieval.ensure_schema(psycopg.connect(os.environ['NEON_URL'],autocommit=True))"
+   docker compose exec -T db pg_dump -U postgres -d uscis_rag --data-only -t chunks | psql "$NEON_URL"
+   psql "$NEON_URL" -c "SELECT count(*) FROM chunks;"      # expect 705
+   ```
+2. **Web service** — on [Render](https://render.com): New → Blueprint → this
+   repo ([render.yaml](render.yaml) builds the [Dockerfile](Dockerfile)). Set
+   `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY`, and `DATABASE_URL` (the Neon URL,
+   with `?sslmode=require`) in the dashboard.
+3. Open the URL, ask a sample question, export a PDF.
+
+Free-tier Render sleeps when idle (first request after a nap is slow); Voyage's
+free tier (3 RPM) is the real throughput ceiling — add a payment method on
+Voyage before sharing the link widely.

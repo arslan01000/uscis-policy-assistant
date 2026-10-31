@@ -1,0 +1,21 @@
+# Render Blueprint — one web service from the Dockerfile.
+# Postgres + pgvector lives outside Render (Neon or Supabase free tier); set
+# DATABASE_URL and the API keys in the Render dashboard (sync: false = never in git).
+services:
+  - type: web
+    name: uscis-policy-assistant
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: VOYAGE_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: RATE_LIMIT_PER_MIN
+        value: "5"
+      - key: DAILY_QUESTION_CAP
+        value: "200"

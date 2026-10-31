@@ -8,8 +8,22 @@ name: eval-gate
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
+  unit-tests:
+    # Fast, free, no secrets: API + PDF export with a stubbed agent.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q tests
+
   eval-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -38,11 +52,12 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+          cache: pip
 
       - name: Verify required secrets are present
         run: |
@@ -67,3 +82,11 @@ jobs:
 
       - name: Run eval gate
         run: python -m uscis_assistant.eval --ci --gate
+
+      - name: Upload eval output (for debugging failures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-out
+          path: eval_out/
+          if-no-files-found: ignore
